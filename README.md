@@ -84,7 +84,8 @@ NODE_PATH=/home/hjx/node_modules node scripts/shot-zhihu-ui.mjs /tmp/popup.png /
   打开 popup 时先发 `dedupeNow` 清一遍再显示结果；设置页里也有“立即清理”。
 - **知乎标题过滤**：屏蔽词存 `chrome.storage.sync`（`zqfWordsMeta` + `zqfWordsChunk:N`，每块 ≤7000 字节；
   旧单键 `bannedWords` 自动迁移），开关 `chrome.storage.local.zhihuFilterEnabled`（默认 true）。
-  工具栏 popup 入口用消息 `openSettings` / `openManage` / `openOneTab` 走后台 open-or-focus。
+  - 工具栏 popup 入口用消息 `openSettings` / `openManage` / `openOneTab` 走后台 open-or-focus。
+  - **扩展 Options 入口**：`manifest.options_ui.page` 指向 `settings.html`（整页打开）；OneTab 的 `options.html` 仍保留，从设置页底部链接进入。
 - **标签超限自动归档**：阈值 `chrome.storage.local.tabOverflowThreshold`（默认 50）、开关 `tabOverflowEnabled`，
   上次结果写 `tabOverflowLastResult`；每个窗口的武装状态记在 `chrome.storage.session.tabOverflowState`。
   只在“新标签 / 标签移入窗口”时评估；触发一次后解除武装，窗口标签数回落到阈值以下才重新武装。

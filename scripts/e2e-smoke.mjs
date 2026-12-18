@@ -179,6 +179,11 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
     manifestJson.action?.default_popup === 'popup.html' && !!manifestJson.action?.default_icon,
     JSON.stringify(manifestJson.action)
   );
+  check(
+    '扩展选项页（Options）指向 settings.html，不是 OneTab 的 options.html',
+    manifestJson.options_ui?.page === 'settings.html' && manifestJson.options_ui?.open_in_tab === true,
+    JSON.stringify(manifestJson.options_ui)
+  );
 
   const settings = await context.newPage();
   await settings.goto(`chrome-extension://${extensionId}/settings.html`);

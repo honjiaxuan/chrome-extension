@@ -1,4 +1,4 @@
-# 冒烟清单（2.16）
+# 冒烟清单（2.17）
 
 改动涉及后台路由、内容脚本、设置页、自动静音状态机、标签超限归档和 OneTab bundle，任何一项都可能静默失效
 （不报错、只是“不生效”），所以每次改完按下面顺序过一遍。
@@ -11,10 +11,10 @@ node scripts/unit-auto-mute.mjs                             # 自动静音状态
 node scripts/unit-dedupe.mjs                                # 重复标签判定（纯 Node，19 项）
 node scripts/unit-tab-overflow.mjs                          # 标签超限归档状态机（纯 Node，27 项）
 node --test tests/zhihu-filter-core.test.js tests/zhihu-filter-storage.test.js # 知乎标题过滤（纯 Node，13 项）
-NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（103 项）
+NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（104 项）
 ```
 
-`e2e-smoke.mjs` 覆盖（103 项）：
+`e2e-smoke.mjs` 覆盖（104 项）：
 
 - 扩展能以未打包形式加载、service worker 起来、manifest 版本与 package.json 一致
 - `corePing` 与 manifest 版本一致（OneTab bundle 版本补丁没打歪）
@@ -87,6 +87,14 @@ NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（103
 30. 打开一篇知乎问答页，标题含屏蔽词的 answer 卡片被隐藏；article 卡片和未命中的卡片正常显示。
     在设置页关掉“知乎标题过滤” → 卡片恢复；打开 → 重新隐藏。
 31. 确认同步迁移：popup 显示 681 条屏蔽词；管理页总数 681；抽查若干原有屏蔽词都在。旧扩展 zhihu_extension 已禁用后仍正常。
+32. edge://extensions 里 HJX Extension 的“扩展选项”/右键扩展图标 → 选项 → 打开的是 settings.html（不是 OneTab 的 options.html）；OneTab 的 options/import-export 仍可从设置页底部链接进入。
+
+## 2.17 变更摘要
+
+- 修复：`manifest.json` 的 `options_ui.page` 从 `options.html` 改为 `settings.html`，
+  右键扩展图标 → 选项 / edge://extensions 的“扩展选项”现在打开 HJX Extension 自己的整页设置。
+- OneTab 自己的 `options.html` 页面保留，可从 settings.html 底部“OneTab 选项”进入。
+- 版本：manifest / package.json 升到 2.17；e2e 增加 manifest options_ui 断言（104 项）。
 
 ## 2.16 变更摘要
 
