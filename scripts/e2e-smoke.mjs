@@ -41,12 +41,29 @@ async function waitFor(fn, timeout = 6000, interval = 100) {
 
 // 页面里注入的 chrome API 桩：记录 sendMessage，提供 storage + onChanged
 const CHROME_STUB = (state) => {
-  window.__hjx = { messages: [], state: state || {}, listeners: [] };
+  window.__hjx = { messages: [], state: state || {}, listeners: [], syncData: { ...((state || {}).__sync || {}) } };
+  const readArea = (data, keys) => {
+    if (typeof keys === 'string') return { [keys]: data[keys] };
+    if (Array.isArray(keys)) return Object.fromEntries(keys.map((key) => [key, data[key]]));
+    if (keys && typeof keys === 'object') {
+      return Object.fromEntries(Object.entries(keys).map(([key, fallback]) => [key, data[key] ?? fallback]));
+    }
+    return { ...data };
+  };
+  const makeArea = (getData, writable) => ({
+    get: (keys) => Promise.resolve(readArea(getData(), keys)),
+    ...(writable ? {
+      set: (values) => { Object.assign(getData(), structuredClone(values)); return Promise.resolve(); },
+      remove: (keys) => {
+        for (const key of Array.isArray(keys) ? keys : [keys]) delete getData()[key];
+        return Promise.resolve();
+      }
+    } : {})
+  });
   const api = window.chrome || {};
   api.storage = {
-    local: {
-      get: () => Promise.resolve({ ...window.__hjx.state })
-    },
+    local: makeArea(() => window.__hjx.state, false),
+    sync: makeArea(() => window.__hjx.syncData, true),
     onChanged: {
       addListener: (fn) => window.__hjx.listeners.push(fn)
     }
@@ -158,20 +175,20 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
 
   const manifestJson = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
   check(
-    '工具栏图标不再弹 popup，改为打开整页设置',
-    !manifestJson.action?.default_popup && !!manifestJson.action?.default_icon,
+    '工具栏图标改走 popup.html',
+    manifestJson.action?.default_popup === 'popup.html' && !!manifestJson.action?.default_icon,
     JSON.stringify(manifestJson.action)
   );
 
   const settings = await context.newPage();
   await settings.goto(`chrome-extension://${extensionId}/settings.html`);
   await settings.waitForSelector('#keyword-list');
-  const settingsCards = ['access-block', 'content-filter', 'auto-mute', 'dedupe-enabled', 'tab-overflow', 'ai-shortcuts'];
+  const settingsCards = ['access-block', 'content-filter', 'zhihu-filter-enabled', 'auto-mute', 'dedupe-enabled', 'tab-overflow', 'ai-shortcuts'];
   const missingCards = [];
   for (const id of settingsCards) {
     if ((await settings.locator('#' + id).count()) !== 1) missingCards.push(id);
   }
-  check('设置页是整页，六个功能区都在', missingCards.length === 0, 'missing=' + missingCards.join(','));
+  check('设置页是整页，七个功能区都在', missingCards.length === 0, 'missing=' + missingCards.join(','));
 
   const pong = await settings.evaluate(() => chrome.runtime.sendMessage({ type: 'corePing' }));
   check('corePing 与 manifest 版本一致', pong?.result?.pong === manifestVersion, JSON.stringify(pong));
@@ -214,6 +231,7 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
   const namedControls = [
     'access-block',
     'content-filter',
+    'zhihu-filter-enabled',
     'auto-mute',
     'dedupe-enabled',
     'tab-overflow',
@@ -228,6 +246,23 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
     if ((await settings.locator('#' + id).count()) !== 1) missingControls.push(id);
   }
   check('设置页的开关/输入框按 id 全部存在', missingControls.length === 0, 'missing=' + missingControls.join(','));
+
+  // 知乎标题过滤：同步词表 + 独立开关 + 设置页实时计数
+  await settings.evaluate(async () => {
+    await ZhihuFilterStorage.save(['测试屏蔽词', '投资']);
+  });
+  check(
+    '设置页显示知乎屏蔽词数',
+    await waitFor(async () => (await settings.textContent('#zhihu-word-count')) === '2', 5000),
+    await settings.textContent('#zhihu-word-count')
+  );
+  await settings.uncheck('#zhihu-filter-enabled');
+  check(
+    '知乎标题过滤开关写入 storage',
+    await waitFor(async () => (await settings.evaluate(() => chrome.storage.local.get('zhihuFilterEnabled'))).zhihuFilterEnabled === false)
+  );
+  await settings.check('#zhihu-filter-enabled');
+  await settings.waitForTimeout(100);
 
   await settings.fill('#keyword-input', '测试关键词');
   await settings.click('#add-keyword');
@@ -428,6 +463,68 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
     )
   );
   await zhihuQuestion.close();
+
+  // ---------- 5b. 知乎标题过滤内容脚本 ----------
+  console.log('\n[5b] 知乎标题过滤');
+  const zhihuFeedHtml = `<!doctype html><html><body>
+    <div class="Card TopstoryItem" id="answer-match"><div class="ContentItem" data-zop='{"type":"answer","title":"测试"}'>
+      <a class="ContentItem-title">测试屏蔽词怎么办？</a></div></div>
+    <div class="Card TopstoryItem" id="article-match"><div class="ContentItem" data-zop='{"type":"article"}'>
+      <a class="ContentItem-title">投资失败指南</a></div></div>
+    <div class="Card TopstoryItem" id="answer-clean"><div class="ContentItem" data-zop='{"type":"answer"}'>
+      <a class="ContentItem-title">怎样保持健康？</a></div></div>
+  </body></html>`;
+  const zhihuFilter = await newStubbedPage(pageCtx, 'https://www.zhihu.com/question/999', zhihuFeedHtml, {
+    zhihuFilterEnabled: true,
+    __sync: {
+      zqfWordsMeta: { version: 2, chunkCount: 1, count: 2 },
+      'zqfWordsChunk:0': ['测试屏蔽词', '投资']
+    }
+  });
+  await inject(zhihuFilter, 'zhihu_filter_core.js', 'zhihu_filter_storage.js', 'zhihu_filter_content.js');
+  await sleep(300);
+  const hasZqfHidden = (id) =>
+    zhihuFilter.evaluate((elementId) => document.getElementById(elementId).hasAttribute('data-zqf-hidden'), id);
+  check('命中屏蔽词的 answer 卡片被标记隐藏', await hasZqfHidden('answer-match'));
+  check('article 卡片不被隐藏', !(await hasZqfHidden('article-match')));
+  check('未命中的 answer 卡片不被隐藏', !(await hasZqfHidden('answer-clean')));
+
+  await zhihuFilter.evaluate(() => {
+    const card = document.createElement('div');
+    card.className = 'Card TopstoryItem';
+    card.id = 'answer-late';
+    const content = document.createElement('div');
+    content.className = 'ContentItem';
+    content.setAttribute('data-zop', JSON.stringify({ type: 'answer' }));
+    const title = document.createElement('a');
+    title.className = 'ContentItem-title';
+    title.textContent = '投资新手入门';
+    content.appendChild(title);
+    card.appendChild(content);
+    document.body.appendChild(card);
+  });
+  await sleep(200);
+  check('新插入的 answer 卡片也会被隐藏', await hasZqfHidden('answer-late'));
+
+  await zhihuFilter.evaluate(() => {
+    window.__hjx.state.zhihuFilterEnabled = false;
+    window.__hjx.listeners.forEach((fn) => fn({ zhihuFilterEnabled: { newValue: false } }, 'local'));
+  });
+  await sleep(100);
+  check('关闭知乎标题过滤开关后恢复显示', !(await hasZqfHidden('answer-match')));
+
+  await zhihuFilter.evaluate(() => {
+    window.__hjx.state.zhihuFilterEnabled = true;
+    window.__hjx.listeners.forEach((fn) => fn({ zhihuFilterEnabled: { newValue: true } }, 'local'));
+    window.__hjx.syncData['zqfWordsChunk:0'] = ['健康'];
+    window.__hjx.listeners.forEach((fn) =>
+      fn({ 'zqfWordsChunk:0': { newValue: ['健康'] } }, 'sync')
+    );
+  });
+  await sleep(300);
+  check('同步词表更新后原命中卡片恢复', !(await hasZqfHidden('answer-match')));
+  check('同步词表更新后新命中卡片隐藏', await hasZqfHidden('answer-clean'));
+  await zhihuFilter.close();
 
   // ---------- 6. AI 快捷键 ----------
   console.log('\n[6] AI 快捷键');
@@ -763,13 +860,134 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
   });
   await sleep(300);
 
-  // ---------- 10. 工具栏图标 -> 整页设置 ----------
+  // ---------- 9b. 知乎标题过滤：popup / 管理页 ----------
+  console.log('\n[9b] 知乎标题过滤 UI');
+  await settings.evaluate(async () => {
+    await ZhihuFilterStorage.save(['测试屏蔽词', '投资']);
+  });
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await popup.waitForSelector('#new-word');
+  check(
+    'popup 显示屏蔽词数量',
+    await waitFor(async () => (await popup.textContent('#word-count')) === '2', 5000),
+    await popup.textContent('#word-count')
+  );
+  check(
+    'popup 打开时执行重复标签清理',
+    await waitFor(async () => {
+      const text = await popup.textContent('#dedupe-status');
+      return !!text && !text.includes('正在检查');
+    }, 5000),
+    await popup.textContent('#dedupe-status')
+  );
+
+  await popup.fill('#new-word', '新屏蔽词');
+  await popup.click('#add-form button[type="submit"]');
+  check(
+    'popup 添加词写入 sync storage',
+    await waitFor(async () => {
+      const words = await settings.evaluate(async () => await ZhihuFilterStorage.load());
+      return Array.isArray(words) && words.includes('新屏蔽词');
+    }, 5000)
+  );
+  check(
+    'popup 计数更新为 3',
+    await waitFor(async () => (await popup.textContent('#word-count')) === '3', 3000),
+    await popup.textContent('#word-count')
+  );
+  await popup.fill('#new-word', '新屏蔽词');
+  await popup.click('#add-form button[type="submit"]');
+  check('popup 拒绝重复词', (await popup.textContent('#form-message')).includes('已经'), await popup.textContent('#form-message'));
+  await popup.fill('#new-word', '   ');
+  await popup.click('#add-form button[type="submit"]');
+  check('popup 拒绝空输入', (await popup.textContent('#form-message')).includes('输入'), await popup.textContent('#form-message'));
+
+  await settings.evaluate(async () => {
+    const words = await ZhihuFilterStorage.load();
+    await ZhihuFilterStorage.save([...words, '额外词']);
+  });
+  check(
+    'popup 词数随 sync 变化实时更新',
+    await waitFor(async () => (await popup.textContent('#word-count')) === '4', 5000),
+    await popup.textContent('#word-count')
+  );
+
+  const manage = await context.newPage();
+  await manage.goto(`chrome-extension://${extensionId}/zhihu_manage.html`);
+  await manage.waitForSelector('#word-list');
+  check(
+    '管理页显示总数 4',
+    await waitFor(async () => (await manage.textContent('#total-count')) === '4', 5000),
+    await manage.textContent('#total-count')
+  );
+  check('管理页列出已保存短语', (await manage.textContent('#word-list')).includes('新屏蔽词'));
+  await manage.fill('#search-words', '新屏蔽词');
+  check(
+    '管理页搜索过滤结果',
+    await waitFor(async () => (await manage.textContent('#result-count')).includes('1 条结果'), 3000),
+    await manage.textContent('#result-count')
+  );
+  await manage.click('#word-list .word-item button:has-text("编辑")');
+  await manage.waitForSelector('.edit-input');
+  await manage.fill('.edit-input', '改过的屏蔽词');
+  await manage.click('#word-list .word-item button.save');
+  check(
+    '管理页编辑写入 sync storage',
+    await waitFor(async () => {
+      const words = await settings.evaluate(async () => await ZhihuFilterStorage.load());
+      return words.includes('改过的屏蔽词') && !words.includes('新屏蔽词');
+    }, 5000)
+  );
+  await manage.fill('#search-words', '改过的屏蔽词');
+  await manage.waitForTimeout(200);
+  await manage.click('#word-list .word-item button.danger');
+  check(
+    '管理页删除写入 sync storage',
+    await waitFor(async () => {
+      const words = await settings.evaluate(async () => await ZhihuFilterStorage.load());
+      return !words.includes('改过的屏蔽词');
+    }, 5000)
+  );
+  check('管理页删除后总数为 3', (await manage.textContent('#total-count')) === '3', await manage.textContent('#total-count'));
+  await manage.close();
+
+  // popup 打开时真的会关掉配置域名里的重复标签（这里用默认的 zhihu.com）
+  await popup.close();
+  await newRoutedPage(context, 'https://www.zhihu.com/question/4242?utm_source=a');
+  await newRoutedPage(context, 'https://www.zhihu.com/question/4242?utm_source=b');
+  const popup2 = await context.newPage();
+  await popup2.goto(`chrome-extension://${extensionId}/popup.html`);
+  await popup2.waitForSelector('#new-word');
+  check(
+    '打开 popup 会清理重复标签并显示结果',
+    await waitFor(async () => {
+      const text = await popup2.textContent('#dedupe-status');
+      return !!text && text.includes('已关闭 1 个');
+    }, 8000),
+    await popup2.textContent('#dedupe-status')
+  );
+  check(
+    '重复的知乎标签只剩一个',
+    context.pages().filter((p) => p.url().includes('/question/4242')).length === 1,
+    'pages=' + context.pages().map((p) => p.url()).join(',')
+  );
+  for (const page of context.pages()) {
+    if (page !== settings) await page.close().catch(() => {});
+  }
+  await sleep(300);
+
+  // ---------- 10. 工具栏图标 -> 整页设置 / 管理页 ----------
   console.log('\n[10] 工具栏图标');
+  // 保留一个标签页，模拟真实浏览器里始终有窗口/标签；否则最后一个标签关闭后
+  // 无头 Chromium 的 chrome.tabs.create 没有可用的窗口。
+  const keeper = await context.newPage();
+  await keeper.goto('about:blank');
   await settings.close();
   await sleep(400);
 
   const hasOpener = await sw.evaluate(() => typeof openSettingsPage === 'function');
-  check('后台注册了 openSettingsPage（onClicked 的落地函数）', hasOpener === true);
+  check('后台注册了 openSettingsPage', hasOpener === true);
 
   await sw.evaluate(() => openSettingsPage());
   const openedSettings = await waitFor(
@@ -782,6 +1000,18 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
   await sleep(1000);
   const settingsCount = context.pages().filter((p) => p.url().endsWith('/settings.html')).length;
   check('已打开时只聚焦、不重复开', settingsCount === 1, 'count=' + settingsCount);
+
+  const hasManageOpener = await sw.evaluate(() => typeof openManagePage === 'function');
+  check('后台注册了 openManagePage', hasManageOpener === true);
+  await sw.evaluate(() => openManagePage());
+  check(
+    '调用后打开屏蔽词管理页',
+    await waitFor(async () => context.pages().some((p) => p.url().endsWith('/zhihu_manage.html')), 8000)
+  );
+  await sw.evaluate(() => openManagePage());
+  await sleep(600);
+  const manageCount = context.pages().filter((p) => p.url().endsWith('/zhihu_manage.html')).length;
+  check('管理页已打开时只聚焦、不重复开', manageCount === 1, 'count=' + manageCount);
 
   await context.close();
   await plainBrowser.close();

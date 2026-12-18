@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "HJX Extension",
-  "version": "2.15",
-  "description": "Block or filter specific content on ACG-related websites.",
+  "version": "2.16",
+  "description": "OneTab + ACG site filters + Zhihu title filter + AI chat shortcuts.",
   "minimum_chrome_version": "111",
   "permissions": [
     "storage",
@@ -53,6 +53,7 @@
     "page": "options.html"
   },
   "action": {
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -73,6 +74,12 @@
       ],
       "js": ["config.js", "content.js"],
       "run_at": "document_end"
+    },
+    {
+      "matches": ["https://*.zhihu.com/*"],
+      "js": ["zhihu_filter_core.js", "zhihu_filter_storage.js", "zhihu_filter_content.js"],
+      "css": ["zhihu_filter_content.css"],
+      "run_at": "document_idle"
     },
     {
       "matches": [

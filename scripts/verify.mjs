@@ -40,7 +40,7 @@ const manifestRefs = [
   manifest.options_ui?.page,
   manifest.action?.default_popup,
   ...Object.values(manifest.icons || {}),
-  ...(manifest.content_scripts || []).flatMap((cs) => cs.js || []),
+  ...(manifest.content_scripts || []).flatMap((cs) => [...(cs.js || []), ...(cs.css || [])]),
   ...(manifest.web_accessible_resources || []).flatMap((w) => w.resources || [])
 ].filter(Boolean);
 for (const ref of new Set(manifestRefs)) {
@@ -90,8 +90,10 @@ const versionedFiles = [
   'options.html',
   'settings.html'
 ];
+const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hardcodedVersion = new RegExp('(?<![0-9.])' + escapedVersion + '(?![0-9.])');
 for (const file of versionedFiles) {
-  if (read(file).includes(version)) fail(file + ' 里还有硬编码版本号 ' + version);
+  if (hardcodedVersion.test(read(file))) fail(file + ' 里还有硬编码版本号 ' + version);
   else ok(file + ' 无硬编码版本号');
 }
 
@@ -137,7 +139,7 @@ for (const perm of declared) {
 
 console.log('\n[8] 危险写法');
 if (/\.innerHTML\s*=/.test(read('settings.js'))) warn('settings.js 用了 innerHTML');
-for (const file of ['content.js', 'ai_shortcuts.js', 'missav_main.js', 'background.js', 'auto_mute.js', 'dedupe.js', 'domain_utils.js', 'tab_overflow.js']) {
+for (const file of ['content.js', 'ai_shortcuts.js', 'missav_main.js', 'background.js', 'auto_mute.js', 'dedupe.js', 'domain_utils.js', 'tab_overflow.js', 'zhihu_filter_core.js', 'zhihu_filter_storage.js', 'zhihu_filter_content.js', 'popup.js', 'zhihu_manage.js', 'settings.js']) {
   const src = read(file);
   if (/\beval\s*\(/.test(src)) fail(file + ' 用了 eval');
   if (/innerHTML\s*=/.test(src)) warn(file + ' 用了 innerHTML');

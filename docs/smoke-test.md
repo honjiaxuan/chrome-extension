@@ -1,4 +1,4 @@
-# 冒烟清单（2.15）
+# 冒烟清单（2.16）
 
 改动涉及后台路由、内容脚本、设置页、自动静音状态机、标签超限归档和 OneTab bundle，任何一项都可能静默失效
 （不报错、只是“不生效”），所以每次改完按下面顺序过一遍。
@@ -10,18 +10,21 @@ node scripts/verify.mjs                                     # 静态：manifest 
 node scripts/unit-auto-mute.mjs                             # 自动静音状态机（纯 Node，36 项）
 node scripts/unit-dedupe.mjs                                # 重复标签判定（纯 Node，19 项）
 node scripts/unit-tab-overflow.mjs                          # 标签超限归档状态机（纯 Node，27 项）
-NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（76 项）
+node --test tests/zhihu-filter-core.test.js tests/zhihu-filter-storage.test.js # 知乎标题过滤（纯 Node，13 项）
+NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（103 项）
 ```
 
-`e2e-smoke.mjs` 覆盖（76 项）：
+`e2e-smoke.mjs` 覆盖（103 项）：
 
 - 扩展能以未打包形式加载、service worker 起来、manifest 版本与 package.json 一致
 - `corePing` 与 manifest 版本一致（OneTab bundle 版本补丁没打歪）
 - OneTab 页能初始化、options 页版本号来自 manifest
-- 设置页：整页六个功能区、版本渲染、关键词增删、内容过滤开关、自动静音域名增删（归一化 / 拒绝重复 / 非法输入）、
+- 设置页：整页七个功能区、版本渲染、关键词增删、内容过滤开关、知乎标题过滤开关/同步词数、自动静音域名增删（归一化 / 拒绝重复 / 非法输入）、
   标签超限阈值保存与越界提示
+- 知乎标题过滤：答案卡片命中隐藏、article 不隐藏、动态新增卡片、开关还原、同步词表更新即时生效
+- 知乎 popup / 管理页：计数、添加/重复拒绝/空输入、sync 实时刷新、搜索、编辑、删除、打开 popup 清理重复标签并显示结果
 - 后台：`Na` 恢复整组真的开标签、`Ba` 跨组移动并清理空组、`Da` 删除分组、
-  `Da(group,true)` 先恢复再删组（2.15 修复）
+  `Da(group,true)` 先恢复再删组（2.15 修复）、`openSettingsPage`/`openManagePage` 单标签聚焦
 - 内容脚本：wnacg 分类/关键词隐藏、标题清洗、临时解锁后还原、关掉过滤后不动页面
 - 内容脚本：知乎首页带查询参数仍被拦截、问答页不拦截、SPA pushState 到首页 1 秒内被拦截
 - AI 快捷键：Enter 发送、Shift/Ctrl+Enter 不发送、总开关和单站开关生效
@@ -77,6 +80,26 @@ NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（76 
 25. 在 OneTab 页对一个分组点“恢复全部” → 恢复出来的标签不会被立刻收回（20 秒抑制窗口）；
    再点“恢复并删除” → 标签真的打开且该分组消失（2.15 修复，旧版只会删组）。
 26. 完全退出浏览器再启动、恢复上次会话 → 启动后 60 秒内不会自动归档会话恢复出来的标签。
+
+27. 点工具栏图标 → 弹出 popup（380px，显示当前屏蔽词数、添加表单、管理屏蔽词、重复标签清理结果、OneTab / 完整设置入口）。
+28. 在 popup 添加一个屏蔽词 → 计数 +1；再输同一个词 → 提示已存在；点“管理屏蔽词” → 打开/聚焦管理页。
+29. 管理页：搜索、编辑、删除、分页；总数与 popup 同步；点“打开设置”聚焦设置页。
+30. 打开一篇知乎问答页，标题含屏蔽词的 answer 卡片被隐藏；article 卡片和未命中的卡片正常显示。
+    在设置页关掉“知乎标题过滤” → 卡片恢复；打开 → 重新隐藏。
+31. 确认同步迁移：popup 显示 681 条屏蔽词；管理页总数 681；抽查若干原有屏蔽词都在。旧扩展 zhihu_extension 已禁用后仍正常。
+
+## 2.16 变更摘要
+
+- 新增：合并 `zhihu_extension` 知乎标题过滤（popup + 管理页 + 内容脚本 + sync 分块存储适配器）。
+- 新增：工具栏图标改回 popup（`popup.html`）：中文文案 + 小号英文 kicker，沿用纸张/朱红/衬线数字视觉；
+  包含屏蔽词计数、添加、管理入口、重复标签清理反馈、OneTab / 完整设置链接。
+- 行为：`chrome.action.onClicked` 移除；打开 popup 时发 `dedupeNow` 并显示清理结果，等价于原来“点图标先清理重复标签”。
+- 新增：后台 `openSettingsPage` / `openManagePage` open-or-focus 与消息 `openSettings` / `openManage` / `openOneTab`。
+- 新增：设置页“知乎标题过滤”卡片（独立开关 `zhihuFilterEnabled`、同步屏蔽词计数、管理入口）；原有 local 存储与 OneTab 数据不动。
+- 存储：知乎屏蔽词仍用 `chrome.storage.sync` + `zqfWordsMeta` / `zqfWordsChunk:N` 分块；旧扩展 681 条已迁移并验证一致。
+- 版本：manifest / package.json 升到 2.16。
+- 测试：新增知乎过滤 13 项单测；e2e 扩到 103 项；`verify.mjs` 覆盖 content_scripts css 引用并把版本号检查改成不误伤 IP 段。
+- 截图：新增 `scripts/shot-zhihu-ui.mjs`。
 
 ## 2.15 变更摘要
 

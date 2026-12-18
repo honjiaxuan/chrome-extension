@@ -6,11 +6,15 @@
    底座是 OneTab 2.10 的解包源码（`ext-onetab-*.js`），做了少量补丁。
 2. **ACG 站点过滤**：知乎首页/关注/热榜/专栏广场、小红书发现页会“被 OneTab 队列里的下一条顶替”；
    wnacg 列表按分类/关键词隐藏并清洗标题；chunman4 隐藏指定标题的帖子；jmcomic / wnacg 列表入口直接跳阅读模式。
-3. **AI 聊天快捷键**：Gemini / ChatGPT / Claude 上把 Enter 改成发送，Shift+Enter / Ctrl+Enter 换行。
-4. **missav**：阻止“切走标签就暂停”的检测，标题不截断，隐藏右下角广告浮层。
-5. **域名自动静音**：打开配置域名（默认 `threads.com`，含子域名）的标签自动静音；用户手动取消静音后，该标签在本次停留期间不再被静音。
-6. **重复标签清理**：点工具栏图标时，关闭配置域名（默认 `threads.com`、`zhihu.com`）下的重复标签；同一页面（忽略 `#` 与 `utm_*`/`xmt` 等跟踪参数）保留一个，固定标签不动。
-7. **标签超限自动归档**：某个窗口的标签数达到阈值（默认 50）时，自动把除“当前标签”以外的标签收进 OneTab 列表；固定标签、排除名单、扩展页和浏览器内部页不动。按窗口独立计数，阈值可在设置页改（5–500）。
+3. **知乎标题过滤**：点击工具栏图标弹出 popup（不是整页设置）：显示屏蔽词数、添加屏蔽词、管理入口；
+   隐藏知乎 feed 里标题包含屏蔽词的 answer 卡片（仅 answer，article 不动）。
+   列表存 `chrome.storage.sync`（分块，681 条约 14KB），管理页可搜索/编辑/删除，设置页有独立开关。
+4. **AI 聊天快捷键**：Gemini / ChatGPT / Claude 上把 Enter 改成发送，Shift+Enter / Ctrl+Enter 换行。
+5. **missav**：阻止“切走标签就暂停”的检测，标题不截断，隐藏右下角广告浮层。
+6. **域名自动静音**：打开配置域名（默认 `threads.com`，含子域名）的标签自动静音；用户手动取消静音后，该标签在本次停留期间不再被静音。
+7. **重复标签清理**：打开工具栏 popup 时（等价于点击图标）先关闭配置域名（默认 `threads.com`、`zhihu.com`）下的重复标签，
+   结果显示在 popup 里；同一页面（忽略 `#` 与 `utm_*`/`xmt` 等跟踪参数）保留一个，固定标签不动。
+8. **标签超限自动归档**：某个窗口的标签数达到阈值（默认 50）时，自动把除“当前标签”以外的标签收进 OneTab 列表；固定标签、排除名单、扩展页和浏览器内部页不动。按窗口独立计数，阈值可在设置页改（5–500）。
 
 ## 目录
 
@@ -24,10 +28,15 @@
 | `tab_overflow.js` | 标签超限自动归档状态机（按窗口计数、武装/解除武装、抑制窗口） |
 | `domain_utils.js` | 域名归一化/匹配，SW 与设置页共用 |
 | `content.js` | 访问拦截、wnacg / chunman 过滤、标题清洗 |
+| `zhihu_filter_core.js` | 知乎标题过滤纯函数（归一化、校验、匹配、搜索、分页） |
+| `zhihu_filter_storage.js` | 知乎屏蔽词 sync 分块存储适配器（旧 `bannedWords` 键自动迁移） |
+| `zhihu_filter_content.js` / `zhihu_filter_content.css` | 知乎 feed 内容脚本：隐藏标题命中的 answer 卡片，响应 `zhihuFilterEnabled` 开关 |
+| `popup.html/js/css` | 工具栏 popup：屏蔽词计数、添加表单、管理入口、重复标签清理状态、设置/OneTab 入口 |
+| `zhihu_manage.html/js/css` | 知乎屏蔽词管理整页：搜索、每页 25 条、行内编辑/删除 |
 | `ai_shortcuts.js` | 三个 AI 站的键盘行为（共用一份） |
 | `missav_main.js` | MAIN world 内容脚本，伪装可见性 |
 | `css_injector.js` | missav 样式覆盖 |
-| `settings.html/js` | 整页设置（点工具栏图标在新标签打开）：开关、临时解锁、关键词、自动静音域名 |
+| `settings.html/js` | 整页设置：开关、临时解锁、关键词、知乎标题过滤、自动静音域名、重复标签清理、超限归档 |
 | `onetab.html` / `options.html` / `import-export.html` / `placeholder.html` | OneTab 页面 |
 | `ext-onetab-*.js` | OneTab 2.10 解包 bundle（已把版本常量改成读 manifest） |
 
@@ -43,6 +52,9 @@ node scripts/unit-auto-mute.mjs
 # 标签超限自动归档状态机单测（纯 Node）
 node scripts/unit-tab-overflow.mjs
 
+# 知乎标题过滤单测（纯 Node）
+node --test tests/zhihu-filter-core.test.js tests/zhihu-filter-storage.test.js
+
 # 真浏览器冒烟（加载未打包扩展 + 内容脚本逻辑）
 npm i -D playwright     # 只需一次
 npx playwright install chromium
@@ -52,6 +64,9 @@ NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs
 
 # 设置页整页截图（改布局后人工看一眼）
 NODE_PATH=/home/hjx/node_modules node scripts/shot-settings.mjs /tmp/settings.png
+
+# popup / 屏蔽词管理页截图
+NODE_PATH=/home/hjx/node_modules node scripts/shot-zhihu-ui.mjs /tmp/popup.png /tmp/manage.png
 ```
 
 加载方式：`edge://extensions` → 开启开发人员模式 → “加载解压缩的扩展” → 选这个目录。
@@ -66,7 +81,10 @@ NODE_PATH=/home/hjx/node_modules node scripts/shot-settings.mjs /tmp/settings.pn
 - **临时解锁**：`chrome.storage.local.unblockUntil`（毫秒时间戳）。设置页里的“临时解锁 15 分钟”写这个键，
   内容脚本通过 `storage.onChanged` 即时生效，不需要刷新页面。
 - **重复标签清理**：`chrome.storage.local.dedupeEnabled` / `dedupeDomains`，上次结果写 `dedupeLastResult`；
-  点图标时先清一遍再打开设置页，设置页里也有“立即清理”（走消息 `dedupeNow`）。
+  打开 popup 时先发 `dedupeNow` 清一遍再显示结果；设置页里也有“立即清理”。
+- **知乎标题过滤**：屏蔽词存 `chrome.storage.sync`（`zqfWordsMeta` + `zqfWordsChunk:N`，每块 ≤7000 字节；
+  旧单键 `bannedWords` 自动迁移），开关 `chrome.storage.local.zhihuFilterEnabled`（默认 true）。
+  工具栏 popup 入口用消息 `openSettings` / `openManage` / `openOneTab` 走后台 open-or-focus。
 - **标签超限自动归档**：阈值 `chrome.storage.local.tabOverflowThreshold`（默认 50）、开关 `tabOverflowEnabled`，
   上次结果写 `tabOverflowLastResult`；每个窗口的武装状态记在 `chrome.storage.session.tabOverflowState`。
   只在“新标签 / 标签移入窗口”时评估；触发一次后解除武装，窗口标签数回落到阈值以下才重新武装。
@@ -86,6 +104,11 @@ NODE_PATH=/home/hjx/node_modules node scripts/shot-settings.mjs /tmp/settings.pn
 - 用户手动取消静音只能靠 `mutedInfo.reason === 'user'` 识别，浏览器没有提供更可靠的“用户手势”信号；
   自动化测试无法合成这种事件，所以“刷新后仍保持未静音”必须真机验证。
 - 自动归档保留“当前标签”，所以一次触发后窗口里至少还剩 1 个标签；活动标签永远不会被收走。
+- 知乎标题过滤只隐藏 `.Card.TopstoryItem` 中 `data-zop.type === "answer"` 且标题命中屏蔽词的卡片；
+  文章卡片不隐藏。它与现有知乎访问拦截（首页 / 关注 / 热榜 / 专栏广场被顶替到 OneTab 下一条）互不影响，
+  被拦截的路径看不到过滤效果，未拦截的页面（问答页、解锁期间等）正常生效。
+- 知乎屏蔽词用 `chrome.storage.sync`：总配额 102.4KB，681 条约 14KB；每条分块上限 7000 字节。
+  如果以后词表大幅增长到接近配额，保存会失败并在 popup / 管理页提示“同步存储空间可能已满”。
 - 归档按窗口独立计数，不跨窗口汇总。固定标签计入阈值但不会被归档：极端情况下（例如 50 个固定标签）
   可能只归档很少甚至 0 个，然后要等计数回落到阈值以下才会重新武装。
 - 触发点是新开标签或把标签拖进窗口，不是定时扫描；打开开关或调低阈值后，要等下一次标签数变化才生效。

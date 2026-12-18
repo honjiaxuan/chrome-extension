@@ -173,24 +173,26 @@ async function displayOneTab() {
     }
 }
 
-// 工具栏图标：没有 default_popup，点一下就在标签页里打开整页设置（已开则聚焦）
-async function openSettingsPage() {
-    const settingsUrl = chrome.runtime.getURL('settings.html');
-    const tabs = await chrome.tabs.query({ url: settingsUrl });
+// 工具栏图标：点击弹出 popup.html；popup 里可打开完整设置 / 屏蔽词管理 / OneTab。
+// 这些入口统一走“已打开则聚焦、否则新建”，避免堆积重复扩展页标签。
+async function focusOrCreateExtensionPage(page) {
+    const pageUrl = chrome.runtime.getURL(page);
+    const tabs = await chrome.tabs.query({ url: pageUrl });
     if (tabs.length > 0) {
         chrome.tabs.update(tabs[0].id, { active: true });
         chrome.windows.update(tabs[0].windowId, { focused: true });
         return;
     }
-    chrome.tabs.create({ url: settingsUrl });
+    chrome.tabs.create({ url: pageUrl });
 }
 
-chrome.action.onClicked.addListener(() => {
-    // 点图标 = 清一遍配置域名里的重复标签，然后打开整页设置（能看到清理结果）
-    HJX_DEDUPE.closeDuplicates()
-        .catch((err) => console.warn('[dedupe] 清理失败:', err))
-        .finally(() => openSettingsPage());
-});
+async function openSettingsPage() {
+    await focusOrCreateExtensionPage('settings.html');
+}
+
+async function openManagePage() {
+    await focusOrCreateExtensionPage('zhihu_manage.html');
+}
 
 // 扩展页与浏览器内部页不进 OneTab：存进去也恢复不回来
 const UNARCHIVABLE_SCHEMES = new Set([
@@ -423,6 +425,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     break;
                 case 'dedupeNow':
                     responseData = await HJX_DEDUPE.closeDuplicates();
+                    break;
+                case 'openSettings':
+                    await openSettingsPage();
+                    responseData = {};
+                    break;
+                case 'openManage':
+                    await openManagePage();
+                    responseData = {};
+                    break;
+                case 'openOneTab':
+                    await displayOneTab();
+                    responseData = {};
                     break;
                 case 'Da': {
                     // OneTab 的“恢复并删除”走 Da(groupId, true, mode)：先恢复再删组。

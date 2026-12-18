@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zhihu Title Filter</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="masthead">
+        <div class="masthead-top">
+          <div class="eyebrow"><span class="signal" aria-hidden="true"></span>Zhihu Title Filter</div>
+          <button
+            id="open-settings"
+            class="icon-button"
+            type="button"
+            aria-label="打开完整设置"
+            title="完整设置"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Zm8.2 3.8c0-.6-.1-1.2-.2-1.7l1.6-1.2-1.7-3-1.9.8a7.7 7.7 0 0 0-2.9-1.7L14.8 3h-3.6l-.3 2.2a7.7 7.7 0 0 0-2.9 1.7l-1.9-.8-1.7 3 1.6 1.2a8 8 0 0 0 0 3.4l-1.6 1.2 1.7 3 1.9-.8a7.7 7.7 0 0 0 2.9 1.7l.3 2.2h3.6l.3-2.2a7.7 7.7 0 0 0 2.9-1.7l1.9.8 1.7-3-1.6-1.2c.1-.5.2-1.1.2-1.7Z"
+              />
+            </svg>
+          </button>
+        </div>
+        <h1>让首页安静下来。</h1>
+        <p>隐藏知乎标题包含屏蔽词的问答卡片。</p>
+      </header>
+
+      <section class="count-panel" aria-live="polite">
+        <strong id="word-count">…</strong>
+        <span id="word-count-label">条屏蔽词</span>
+      </section>
+
+      <form id="add-form" class="add-form" novalidate>
+        <label for="new-word">添加屏蔽词或短语</label>
+        <div class="input-row">
+          <input
+            id="new-word"
+            name="word"
+            type="text"
+            maxlength="80"
+            autocomplete="off"
+            placeholder="例如：明星八卦"
+          />
+          <button class="primary-button" type="submit">添加</button>
+        </div>
+        <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
+      </form>
+
+      <button id="manage-list" class="manage-button" type="button">
+        <span>管理屏蔽词</span>
+        <span aria-hidden="true">↗</span>
+      </button>
+
+      <p id="dedupe-status" class="dedupe-status" role="status" aria-live="polite">
+        正在检查重复标签页…
+      </p>
+
+      <footer class="footer">
+        <span class="sync-note"><span class="sync-tag">Sync</span>随浏览器账号同步</span>
+        <nav class="footer-links" aria-label="扩展入口">
+          <button id="open-onetab" type="button">OneTab</button>
+          <button id="open-settings-footer" type="button">完整设置</button>
+        </nav>
+      </footer>
+    </main>
+
+    <script src="zhihu_filter_core.js"></script>
+    <script src="zhihu_filter_storage.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

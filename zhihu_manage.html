@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>管理屏蔽词 · 知乎标题过滤</title>
+    <link rel="stylesheet" href="zhihu_manage.css" />
+  </head>
+  <body>
+    <main class="manager-shell">
+      <header class="manager-header">
+        <div>
+          <div class="eyebrow"><span class="signal" aria-hidden="true"></span>Zhihu Title Filter</div>
+          <h1>管理屏蔽词</h1>
+          <p>搜索、编辑和清理你的知乎标题过滤列表；改动会同步到浏览器账号。</p>
+        </div>
+        <div class="header-actions">
+          <button id="open-settings" class="outline-button" type="button">打开设置</button>
+          <button id="close-tab" class="outline-button" type="button">关闭标签</button>
+        </div>
+      </header>
+
+      <section class="summary-grid" aria-live="polite">
+        <div class="count-card">
+          <strong id="total-count">0</strong>
+          <span>条屏蔽词</span>
+        </div>
+        <label class="search-field" for="search-words">
+          <span>搜索屏蔽词</span>
+          <input id="search-words" type="search" autocomplete="off" placeholder="输入关键词筛选…" />
+        </label>
+      </section>
+
+      <p id="manager-message" class="manager-message" role="status" aria-live="polite"></p>
+
+      <section class="list-panel" aria-labelledby="list-title">
+        <div class="list-heading">
+          <div>
+            <span class="section-kicker">Library</span>
+            <h2 id="list-title">已保存的短语</h2>
+          </div>
+          <span id="result-count" class="result-count">0 results</span>
+        </div>
+        <ul id="word-list" class="word-list"></ul>
+        <div id="empty-state" class="empty-state" hidden>
+          <span aria-hidden="true">∅</span>
+          <p id="empty-copy">还没有屏蔽词。</p>
+        </div>
+        <nav class="pagination" aria-label="屏蔽词分页">
+          <button id="previous-page" class="page-button" type="button">← 上一页</button>
+          <span id="page-status">第 1 / 1 页</span>
+          <button id="next-page" class="page-button" type="button">下一页 →</button>
+        </nav>
+      </section>
+    </main>
+
+    <script src="zhihu_filter_core.js"></script>
+    <script src="zhihu_filter_storage.js"></script>
+    <script src="zhihu_manage.js"></script>
+  </body>
+</html>

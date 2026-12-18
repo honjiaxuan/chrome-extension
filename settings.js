@@ -7,6 +7,9 @@ const UNBLOCK_MS = 15 * 60 * 1000;
 const els = {
   accessBlock: document.getElementById('access-block'),
   contentFilter: document.getElementById('content-filter'),
+  zhihuFilterEnabled: document.getElementById('zhihu-filter-enabled'),
+  zhihuWordCount: document.getElementById('zhihu-word-count'),
+  zhihuManage: document.getElementById('zhihu-manage'),
   aiShortcuts: document.getElementById('ai-shortcuts'),
   autoMute: document.getElementById('auto-mute'),
   dedupeEnabled: document.getElementById('dedupe-enabled'),
@@ -43,6 +46,7 @@ function readState() {
   return storage.get({
     extensionEnabled: true,
     contentFilterEnabled: true,
+    zhihuFilterEnabled: true,
     aiShortcutsEnabled: true,
     autoMuteEnabled: true,
     autoMuteDomains: ['threads.com'],
@@ -186,6 +190,7 @@ function saveOverflowThreshold() {
 function render(state) {
   els.accessBlock.checked = state.extensionEnabled !== false;
   els.contentFilter.checked = state.contentFilterEnabled !== false;
+  els.zhihuFilterEnabled.checked = state.zhihuFilterEnabled !== false;
   els.aiShortcuts.checked = state.aiShortcutsEnabled !== false;
   els.autoMute.checked = state.autoMuteEnabled !== false;
 
@@ -303,6 +308,16 @@ async function runDedupeNow() {
   }
 }
 
+async function renderZhihuWordCount() {
+  try {
+    const words = await globalThis.ZhihuFilterStorage.load();
+    els.zhihuWordCount.textContent = words.length.toLocaleString();
+  } catch (error) {
+    console.error('知乎标题过滤列表读取失败:', error);
+    els.zhihuWordCount.textContent = '—';
+  }
+}
+
 function bindSiteToggles() {
   document.querySelectorAll('[data-site]').forEach((input) => {
     input.addEventListener('change', async () => {
@@ -318,6 +333,16 @@ function bindSiteToggles() {
 function bindEvents() {
   els.accessBlock.addEventListener('change', () => storage.set({ extensionEnabled: els.accessBlock.checked }));
   els.contentFilter.addEventListener('change', () => storage.set({ contentFilterEnabled: els.contentFilter.checked }));
+  els.zhihuFilterEnabled.addEventListener('change', () =>
+    storage.set({ zhihuFilterEnabled: els.zhihuFilterEnabled.checked })
+  );
+  els.zhihuManage.addEventListener('click', async () => {
+    try {
+      await chrome.runtime.sendMessage({ type: 'openManage' });
+    } catch (error) {
+      await chrome.tabs.create({ url: chrome.runtime.getURL('zhihu_manage.html') });
+    }
+  });
   els.aiShortcuts.addEventListener('change', () => storage.set({ aiShortcutsEnabled: els.aiShortcuts.checked }));
   els.autoMute.addEventListener('change', () => storage.set({ autoMuteEnabled: els.autoMute.checked }));
 
@@ -404,6 +429,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
   render(await readState());
   renderTabCount();
+  void renderZhihuWordCount();
+  try {
+    globalThis.ZhihuFilterStorage.watch((words) => {
+      els.zhihuWordCount.textContent = words.length.toLocaleString();
+    });
+  } catch (error) {
+    console.warn('知乎标题过滤列表监听失败:', error);
+  }
 
   // 别的窗口/页面改了 storage 时保持同步
   chrome.storage.onChanged.addListener(async (changes, area) => {

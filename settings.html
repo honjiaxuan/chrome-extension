@@ -169,6 +169,17 @@
 
             <section class="card">
                 <div class="row">
+                    <label for="zhihu-filter-enabled">知乎标题过滤</label>
+                    <input type="checkbox" id="zhihu-filter-enabled" checked>
+                </div>
+                <p class="hint">隐藏知乎标题包含屏蔽词的问答卡片。屏蔽词使用同步存储，当前 <strong id="zhihu-word-count">…</strong> 条；与上面的内容过滤关键词互不影响。</p>
+                <div class="row" style="margin-top:10px; justify-content:flex-start">
+                    <button id="zhihu-manage">管理屏蔽词</button>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="row">
                     <label for="auto-mute">自动静音网站</label>
                     <input type="checkbox" id="auto-mute" checked>
                 </div>
@@ -243,6 +254,8 @@
         </footer>
     </div>
 
+    <script src="zhihu_filter_core.js"></script>
+    <script src="zhihu_filter_storage.js"></script>
     <script src="domain_utils.js"></script>
     <script src="auto_mute.js"></script>
     <script src="settings.js"></script>
