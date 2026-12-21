@@ -15,6 +15,7 @@
 7. **重复标签清理**：打开工具栏 popup 时（等价于点击图标）先关闭配置域名（默认 `threads.com`、`zhihu.com`）下的重复标签，
    结果显示在 popup 里；同一页面（忽略 `#` 与 `utm_*`/`xmt` 等跟踪参数）保留一个，固定标签不动。
 8. **标签超限自动归档**：某个窗口的标签数达到阈值（默认 50）时，自动把除“当前标签”以外的标签收进 OneTab 列表；固定标签、排除名单、扩展页和浏览器内部页不动。按窗口独立计数，阈值可在设置页改（5–500）。
+9. **工具栏图标标签数**：图标直接用 OffscreenCanvas 画成红底白字，显示当前聚焦窗口的打开标签数（16/32 两种尺寸，数字过宽自动缩字号）；开关/移动/替换标签和切换窗口即时刷新，归档提示的原生角标仍保留。
 
 ## 目录
 
@@ -26,6 +27,7 @@
 | `auto_mute.js` | 域名自动静音状态机（service worker 侧，`importScripts` 加载） |
 | `dedupe.js` | 重复标签清理（点图标时执行，纯函数可单测） |
 | `tab_overflow.js` | 标签超限自动归档状态机（按窗口计数、武装/解除武装、抑制窗口） |
+| `tab_count_icon.js` | 工具栏图标显示当前窗口标签数（OffscreenCanvas 画 16/32 红底白字，去抖 + 防竞态） |
 | `domain_utils.js` | 域名归一化/匹配，SW 与设置页共用 |
 | `content.js` | 访问拦截、wnacg / chunman 过滤、标题清洗 |
 | `zhihu_filter_core.js` | 知乎标题过滤纯函数（归一化、校验、匹配、搜索、分页） |
@@ -51,6 +53,9 @@ node scripts/unit-auto-mute.mjs
 
 # 标签超限自动归档状态机单测（纯 Node）
 node scripts/unit-tab-overflow.mjs
+
+# 工具栏图标标签数模块单测（纯 Node）
+node scripts/unit-tab-count-icon.mjs
 
 # 知乎标题过滤单测（纯 Node）
 node --test tests/zhihu-filter-core.test.js tests/zhihu-filter-storage.test.js
@@ -90,6 +95,10 @@ NODE_PATH=/home/hjx/node_modules node scripts/shot-zhihu-ui.mjs /tmp/popup.png /
   上次结果写 `tabOverflowLastResult`；每个窗口的武装状态记在 `chrome.storage.session.tabOverflowState`。
   只在“新标签 / 标签移入窗口”时评估；触发一次后解除武装，窗口标签数回落到阈值以下才重新武装。
   浏览器启动后 60 秒、OneTab 恢复分组后 20 秒内不触发，避免会话恢复或恢复分组被立刻收回。
+- **工具栏图标标签数**：`tab_count_icon.js` 用 `chrome.tabs.query` 取当前聚焦窗口标签数，
+  OffscreenCanvas 画 16/32 尺寸红底白字图标并 `chrome.action.setIcon`；tabs 创建/关闭/替换/移入移出、
+  窗口切换、`onStartup`/`onInstalled` 触发，40ms 去抖 + 版本号防旧查询覆盖；不调用 `setBadgeText`，
+  不干扰 `tab_overflow.js` 的 8 秒归档角标。
 - **自动静音**：配置在 `chrome.storage.local.autoMuteEnabled` / `autoMuteDomains`；
   每个标签的归属与 override 记在 `chrome.storage.session.autoMuteTabState`（SW 重启不丢，关标签即清）。
   只信 `mutedInfo.reason`：`user` 是用户，`extension` + 自己的 `extensionId` 才是我们。
@@ -105,6 +114,9 @@ NODE_PATH=/home/hjx/node_modules node scripts/shot-zhihu-ui.mjs /tmp/popup.png /
 - 用户手动取消静音只能靠 `mutedInfo.reason === 'user'` 识别，浏览器没有提供更可靠的“用户手势”信号；
   自动化测试无法合成这种事件，所以“刷新后仍保持未静音”必须真机验证。
 - 自动归档保留“当前标签”，所以一次触发后窗口里至少还剩 1 个标签；活动标签永远不会被收走。
+- 工具栏图标标签数显示的是当前聚焦窗口的标签数；切换窗口时更新（非聚焦窗口不单独维护图标）。
+  当标签数达到 100 及以上时仍会尽量缩小字号绘制，数字太多可能显得很小。
+  图标是整张红底白字，不保留原扩展 logo；超限归档触发时原生角标会临时叠在右上角 8 秒。
 - 知乎标题过滤只隐藏 `.Card.TopstoryItem` 中 `data-zop.type === "answer"` 且标题命中屏蔽词的卡片；
   文章卡片不隐藏。它与现有知乎访问拦截（首页 / 关注 / 热榜 / 专栏广场被顶替到 OneTab 下一条）互不影响，
   被拦截的路径看不到过滤效果，未拦截的页面（问答页、解锁期间等）正常生效。

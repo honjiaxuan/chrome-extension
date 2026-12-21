@@ -4,6 +4,7 @@ importScripts('domain_utils.js');
 importScripts('auto_mute.js');
 importScripts('dedupe.js');
 importScripts('tab_overflow.js');
+importScripts('tab_count_icon.js');
 
 const wt = chrome.runtime.getManifest().version;
 
@@ -572,3 +573,6 @@ HJX_AUTO_MUTE.init();
 
 // 标签超限自动归档：达到阈值时把窗口里的标签收进 OneTab（保留当前标签）
 HJX_TAB_OVERFLOW.init({ archiveTabs: sendTabsToOneTab });
+
+// 工具栏图标：把当前窗口的打开标签数直接画在图标上
+HJX_TAB_COUNT_ICON.init();

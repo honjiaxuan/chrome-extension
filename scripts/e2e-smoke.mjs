@@ -198,6 +198,40 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
   const pong = await settings.evaluate(() => chrome.runtime.sendMessage({ type: 'corePing' }));
   check('corePing 与 manifest 版本一致', pong?.result?.pong === manifestVersion, JSON.stringify(pong));
 
+  // 工具栏图标数量：后台模块加载、初始值、随开/关标签变化
+  check(
+    '后台加载了 tab_count_icon 模块',
+    await sw.evaluate(() => typeof HJX_TAB_COUNT_ICON === 'object' && typeof HJX_TAB_COUNT_ICON.getLastCount === 'function')
+  );
+  check(
+    '图标初始计数等于当前窗口标签数',
+    await waitFor(async () => {
+      const info = await sw.evaluate(async () => ({
+        last: HJX_TAB_COUNT_ICON.getLastCount(),
+        actual: (await chrome.tabs.query({ currentWindow: true })).length
+      }));
+      return typeof info.last === 'number' && info.last > 0 && info.last === info.actual;
+    }, 5000),
+    JSON.stringify(await sw.evaluate(async () => ({
+      last: HJX_TAB_COUNT_ICON.getLastCount(),
+      actual: (await chrome.tabs.query({ currentWindow: true })).length
+    })))
+  );
+  const countBeforeIconTab = await sw.evaluate(() => HJX_TAB_COUNT_ICON.getLastCount());
+  const iconTestPage = await context.newPage();
+  await iconTestPage.goto('about:blank');
+  check(
+    '新开标签后图标计数 +1',
+    await waitFor(async () => (await sw.evaluate(() => HJX_TAB_COUNT_ICON.getLastCount())) === countBeforeIconTab + 1, 5000),
+    'before=' + countBeforeIconTab + ' last=' + (await sw.evaluate(() => HJX_TAB_COUNT_ICON.getLastCount()))
+  );
+  await iconTestPage.close();
+  check(
+    '关闭标签后图标计数 -1',
+    await waitFor(async () => (await sw.evaluate(() => HJX_TAB_COUNT_ICON.getLastCount())) === countBeforeIconTab, 5000),
+    'expected=' + countBeforeIconTab + ' last=' + (await sw.evaluate(() => HJX_TAB_COUNT_ICON.getLastCount()))
+  );
+
   // OneTab 页面用的是打补丁后的 bundle（版本常量改成读 manifest），
   // 这里确认它和后台的 corePing 校验没有失配。
   const onetab = await context.newPage();
@@ -824,6 +858,16 @@ const zhihuHtml = '<!doctype html><html><body><h1>zhihu</h1></body></html>';
   );
   check('窗口里只剩设置页 + 当前标签', (await windowTabCount()) === 2, 'count=' + (await windowTabCount()));
   check('lastResult 记录此次归档', lastResult?.archived === 3 && lastResult?.total === 5, JSON.stringify(lastResult));
+  check(
+    '归档角标仍在（图标计数刷新没擦掉它）',
+    await waitFor(async () => (await settings.evaluate(() => chrome.action.getBadgeText({}))) === '3', 3000),
+    'badge=' + JSON.stringify(await settings.evaluate(() => chrome.action.getBadgeText({})))
+  );
+  check(
+    '归档后图标计数同步为当前窗口 2 个标签',
+    await waitFor(async () => (await sw.evaluate(() => HJX_TAB_COUNT_ICON.getLastCount())) === 2, 3000),
+    'last=' + (await sw.evaluate(() => HJX_TAB_COUNT_ICON.getLastCount()))
+  );
 
   // 没越线时不能再归档
   const afterPage = await newRoutedPage(context, 'https://overflow.test/after');

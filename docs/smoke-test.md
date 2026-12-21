@@ -1,4 +1,4 @@
-# 冒烟清单（2.17）
+# 冒烟清单（2.18）
 
 改动涉及后台路由、内容脚本、设置页、自动静音状态机、标签超限归档和 OneTab bundle，任何一项都可能静默失效
 （不报错、只是“不生效”），所以每次改完按下面顺序过一遍。
@@ -10,11 +10,12 @@ node scripts/verify.mjs                                     # 静态：manifest 
 node scripts/unit-auto-mute.mjs                             # 自动静音状态机（纯 Node，36 项）
 node scripts/unit-dedupe.mjs                                # 重复标签判定（纯 Node，19 项）
 node scripts/unit-tab-overflow.mjs                          # 标签超限归档状态机（纯 Node，27 项）
+node scripts/unit-tab-count-icon.mjs                        # 工具栏图标标签数（纯 Node，37 项）
 node --test tests/zhihu-filter-core.test.js tests/zhihu-filter-storage.test.js # 知乎标题过滤（纯 Node，13 项）
-NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（104 项）
+NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（110 项）
 ```
 
-`e2e-smoke.mjs` 覆盖（104 项）：
+`e2e-smoke.mjs` 覆盖（110 项）：
 
 - 扩展能以未打包形式加载、service worker 起来、manifest 版本与 package.json 一致
 - `corePing` 与 manifest 版本一致（OneTab bundle 版本补丁没打歪）
@@ -31,6 +32,8 @@ NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（104
 - 重复标签清理：默认域名、域名增删、点“立即清理”的结果反馈、Threads/知乎的去重、未配置域名不动
 - 标签超限归档（真实 `chrome.tabs`）：阈值 5 时第 5 个标签触发，归档 3 个、扩展页与当前标签不进、
   `lastResult` 记录、未越线不重复、恢复分组不会被立刻收回、恢复并删除真的恢复
+- 工具栏图标标签数：后台模块加载、初始计数等于当前窗口标签数、新开标签 +1、关闭标签 -1、
+  归档时图标计数刷新不擦掉 `showBadge` 的临时角标
 - 自动静音（真实 `chrome.tabs` 静音状态）：帖子 URL 带查询参数自动静音、子域名静音、
   离开域名还原、回来重新静音、关标签清状态、关闭/开启功能、域名增删、`notthreads.com` 误匹配、
   service worker 被停止后重启又自动对齐
@@ -88,6 +91,16 @@ NODE_PATH=/home/hjx/node_modules node scripts/e2e-smoke.mjs # 真浏览器（104
     在设置页关掉“知乎标题过滤” → 卡片恢复；打开 → 重新隐藏。
 31. 确认同步迁移：popup 显示 681 条屏蔽词；管理页总数 681；抽查若干原有屏蔽词都在。旧扩展 zhihu_extension 已禁用后仍正常。
 32. edge://extensions 里 HJX Extension 的“扩展选项”/右键扩展图标 → 选项 → 打开的是 settings.html（不是 OneTab 的 options.html）；OneTab 的 options/import-export 仍可从设置页底部链接进入。
+33. 工具栏图标显示当前窗口打开标签数（红底白字）：新开/关闭标签后数字即时 ±1；切到另一个窗口数字变成该窗口标签数；100+ 标签时数字缩小仍可读。
+34. 触发“标签超限自动归档”时，图标数字仍正确，同时右上角出现 8 秒归档数量角标，之后角标消失但图标数字保留。
+
+## 2.18 变更摘要
+
+- 新增：`tab_count_icon.js` — 工具栏图标用 OffscreenCanvas 画当前聚焦窗口的打开标签数（16/32 红底白字，自动缩字号），
+  响应 tabs 创建/关闭/替换/移入移出、窗口焦点、`onStartup`/`onInstalled`；40ms 去抖 + 版本号防竞态。
+- 兼容：不调用 `setBadgeText`，保留 `tab_overflow.js` 的 8 秒归档提示角标；popup / Tab 列表界面不变。
+- 版本：manifest / package.json 升到 2.18。
+- 测试：新增 `scripts/unit-tab-count-icon.mjs`（37 项）；e2e 扩到 110 项（图标初始/新增/关闭/归档角标共存）。
 
 ## 2.17 变更摘要
 

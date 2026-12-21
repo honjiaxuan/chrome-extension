@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "HJX Extension",
-  "version": "2.17",
+  "version": "2.18",
   "description": "OneTab + ACG site filters + Zhihu title filter + AI chat shortcuts.",
   "minimum_chrome_version": "111",
   "permissions": [
